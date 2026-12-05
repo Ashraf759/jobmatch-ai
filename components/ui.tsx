@@ -170,8 +170,8 @@ export function BarList({ items, max, suffix = "", color = "bg-signal" }: { item
   const top = max ?? Math.max(1, ...items.map((i) => i.value));
   return (
     <div className="flex flex-col gap-2.5">
-      {items.map((i) => (
-        <div key={i.label} className="flex flex-col gap-1">
+      {items.map((i, idx) => (
+        <div key={`${i.label}-${idx}`} className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-3 text-[14px]">
             <span className="truncate">{i.label}</span>
             <span className="shrink-0 font-mono text-[12px] text-muted">
@@ -194,8 +194,8 @@ export function Columns({ items, height = 140 }: { items: { label: string; value
   const top = Math.max(1, ...items.map((i) => i.value));
   return (
     <div className="flex items-end gap-2" style={{ height: height + 34 }}>
-      {items.map((i) => (
-        <div key={i.label} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+      {items.map((i, idx) => (
+        <div key={`${i.label}-${idx}`} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
           <span className="font-mono text-[11px] text-muted">{i.value || ""}</span>
           <div
             className="w-full max-w-[42px] rounded-t-lg bg-signal transition-[height] duration-700"
