@@ -9,6 +9,7 @@ import {
   hideNotice,
   localDay,
   refreshNotices,
+  toast,
   type Notice,
   type NoticeApp,
   type NoticeGroup,
@@ -91,7 +92,23 @@ export function NoticeItem({ n, onDone, onSnooze, onOpen }: { n: Notice; onDone:
 export function NotificationBell({ align = "left" }: { align?: "left" | "right" }) {
   const { notices, done, snooze } = useNotices();
   const [open, setOpen] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  // Sprint 5: send the user an email with their overdue and upcoming follow-ups
+  async function emailMe() {
+    setEmailing(true);
+    try {
+      const res = await fetch("/api/reminders/test", { method: "POST" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) toast(json.error || "Could not send the email. Try again.");
+      else if (!json.sent) toast(json.message || "No follow-ups to email.");
+      else toast(`Emailed ${json.sent} follow-up${json.sent === 1 ? "" : "s"} to ${json.to}`);
+    } catch {
+      toast("Could not send the email. Check your connection.");
+    }
+    setEmailing(false);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -141,6 +158,18 @@ export function NotificationBell({ align = "left" }: { align?: "left" | "right" 
             <span className="font-display text-lg font-bold">Notifications</span>
             <span className="font-mono text-[11px] text-muted">{notices.length} TOTAL</span>
           </div>
+          <button
+            type="button"
+            onClick={emailMe}
+            disabled={emailing}
+            className="flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-xl border-[1.5px] border-ink text-[13px] font-semibold transition hover:bg-ink hover:text-paper disabled:cursor-wait disabled:opacity-60"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 7l9 6 9-6" />
+            </svg>
+            {emailing ? "Sending…" : "Email me my follow-ups"}
+          </button>
           {notices.length === 0 && <p className="py-4 text-center text-[14px] text-muted">You’re all caught up. Nothing needs attention.</p>}
           {groups.map((g) => {
             const list = notices.filter((n) => n.group === g);

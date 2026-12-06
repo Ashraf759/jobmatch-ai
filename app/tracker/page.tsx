@@ -7,6 +7,8 @@ import { createClient } from "@/utils/supabase/client";
 import Nav from "@/components/Nav";
 import { runPipeline, STEP_LABEL, type Step } from "@/utils/pipeline";
 import { refreshNotices, toast } from "@/utils/notifications";
+import { downloadCsv } from "@/utils/exportCsv";
+import { downloadIcs, googleCalendarUrl } from "@/utils/calendar";
 
 type Application = {
   id: string;
@@ -218,6 +220,7 @@ export default function TrackerPage() {
   const [linkChoice, setLinkChoice] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState("");
+  const [exporting, setExporting] = useState(false);
   const router = useRouter();
   const supabase = createClient();
 
@@ -513,6 +516,37 @@ export default function TrackerPage() {
     refreshNotices();
   }
 
+  // Export every application as a spreadsheet (Sprint 5)
+  async function exportApplications() {
+    if (applications.length === 0) return;
+    setExporting(true);
+    const postingIds = applications.map((a) => a.job_posting_id).filter((id): id is string => !!id);
+    const links = new Map<string, string>();
+    if (postingIds.length > 0) {
+      const { data } = await supabase.from("job_postings").select("id, source_url").in("id", postingIds);
+      for (const p of data ?? []) if (p.source_url) links.set(p.id, p.source_url);
+    }
+    const byId = new Map(matches.map((m) => [m.id, m]));
+    downloadCsv(
+      applications.map((a) => {
+        const m = a.match_id ? byId.get(a.match_id) : undefined;
+        return {
+          company: a.company,
+          role: a.role,
+          status: a.status,
+          date_applied: a.date_applied,
+          follow_up_date: a.follow_up_date,
+          match_score: m ? m.score : null,
+          resume: m?.resume_name ?? null,
+          notes: a.notes,
+          job_link: a.job_posting_id ? links.get(a.job_posting_id) ?? null : null,
+        };
+      })
+    );
+    setExporting(false);
+    toast(`Exported ${applications.length} application${applications.length === 1 ? "" : "s"}`);
+  }
+
   async function handleDelete(id: string) {
     await supabase.from("applications").delete().eq("id", id);
     await loadApplications();
@@ -566,6 +600,19 @@ export default function TrackerPage() {
             <div className="font-mono text-xs tracking-[0.1em] text-muted">{today}</div>
             <h1 className="font-display text-[44px] font-bold leading-none tracking-[-0.04em]">Applications</h1>
           </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={exportApplications}
+            disabled={applications.length === 0 || exporting}
+            title="Download all applications as a spreadsheet (opens in Excel or Google Sheets)"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border-[1.5px] border-ink px-[22px] py-3 text-[15px] font-semibold transition hover:bg-ink hover:text-paper disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+            </svg>
+            {exporting ? "Exporting…" : "Export"}
+          </button>
           <button
             type="button"
             onClick={() => (showAdd ? closeForm() : setShowAdd(true))}
@@ -576,6 +623,7 @@ export default function TrackerPage() {
             </svg>
             {showAdd ? "Close" : "Add application"}
           </button>
+          </div>
         </div>
 
         {/* ---------- Add form: job link or description + application ---------- */}
@@ -1048,6 +1096,34 @@ export default function TrackerPage() {
                     </button>
                   ))}
                 </div>
+                {selected.follow_up_date && selected.status !== "offer" && selected.status !== "rejected" && (
+                  <div className="flex gap-2">
+                    <a
+                      href={googleCalendarUrl(
+                        { id: selected.id, company: selected.company, role: selected.role, follow_up_date: selected.follow_up_date, notes: selected.notes },
+                        typeof window !== "undefined" ? window.location.origin : ""
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-8 flex-1 items-center justify-center rounded-lg border border-ink-border text-[12px] text-fog transition hover:bg-ink-raised hover:text-white"
+                    >
+                      Add to Google Calendar
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadIcs(
+                          [{ id: selected.id, company: selected.company, role: selected.role, follow_up_date: selected.follow_up_date as string, notes: selected.notes }],
+                          window.location.origin,
+                          `Follow-up_${selected.company.replace(/[^a-z0-9]+/gi, "_")}.ics`
+                        )
+                      }
+                      className="min-h-8 flex-1 cursor-pointer rounded-lg border border-ink-border text-[12px] text-fog transition hover:bg-ink-raised hover:text-white"
+                    >
+                      Outlook / Apple (.ics)
+                    </button>
+                  </div>
+                )}
                 <label htmlFor="app-notes" className="pt-1 text-[13px] font-semibold">Notes</label>
                 <textarea
                   id="app-notes"
